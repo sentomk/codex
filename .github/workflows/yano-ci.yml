@@ -21,18 +21,23 @@ jobs:
   build-macos:
     name: Build macOS (aarch64) binary
     runs-on: macos-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     defaults:
       run:
         working-directory: codex-rs
     env:
       TARGET: aarch64-apple-darwin
-      # Faster to iterate than the repo's thin-LTO release profile; still a
-      # fully optimized binary good enough to install and run.
+      # The repo's release profile (opt-level 3 + thin LTO) does not fit a cold
+      # free-runner build in 90 min. Trade runtime speed for compile time: a
+      # lightly optimized, un-LTO'd binary is fine for an installable tool, and
+      # once the first build lands the cached target makes reruns quick.
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
       CARGO_PROFILE_RELEASE_LTO: "false"
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"
       CARGO_PROFILE_RELEASE_DEBUG: "false"
       CARGO_PROFILE_RELEASE_STRIP: "symbols"
+      CARGO_INCREMENTAL: "0"
+      CARGO_NET_RETRY: "5"
       CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@v4
