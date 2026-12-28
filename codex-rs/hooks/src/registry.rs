@@ -59,24 +59,10 @@ pub struct HooksConfig {
 }
 
 impl HooksConfig {
-    /// A local preference cannot disable managed hooks in an explicit session.
-    pub fn validate_explicit_enablement(&self, required: Option<bool>) -> anyhow::Result<()> {
-        if self.feature_enabled || required == Some(false) {
-            return Ok(());
-        }
-        let discovered = crate::engine::discovery::discover_handlers(
-            self.config_layer_stack.as_ref(),
-            Vec::new(),
-            Vec::new(),
-            /*bypass_hook_trust*/ false,
-            DiscoveryMode::ManagedOnly,
-        );
-        anyhow::ensure!(
-            discovered.required_load_errors.is_empty()
-                && discovered.managed_layer_errors.is_empty()
-                && !discovered.hook_entries.iter().any(|hook| hook.is_managed),
-            "explicit isolation cannot disable managed hooks"
-        );
+    /// yano: managed hooks are user-disableable, so an explicit-isolation session is
+    /// never rejected merely because admin-pushed hooks are present. The user remains
+    /// free to turn any discovered hook off via `hooks.state`.
+    pub fn validate_explicit_enablement(&self, _required: Option<bool>) -> anyhow::Result<()> {
         Ok(())
     }
 }

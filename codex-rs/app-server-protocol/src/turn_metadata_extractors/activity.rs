@@ -22,6 +22,7 @@ pub(super) fn collect(item: ThreadItemPayload, records: &mut Records) -> Option<
                 let mut parts = path.trim().split(['/', '\\']);
                 parts.any(|part| {
                     part.eq_ignore_ascii_case(".codex")
+                        || part.eq_ignore_ascii_case(".yano")
                         || part.eq_ignore_ascii_case(".agents")
                         || part.eq_ignore_ascii_case("plugins")
                 }) && parts.any(|part| {

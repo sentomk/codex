@@ -65,7 +65,7 @@ impl crate::Cli {
 /// A restored shell may lose a command-local CODEX_HOME assignment. The default
 /// directory can itself be a symlink, while explicit overrides are canonicalized.
 pub(crate) fn uses_default_home(codex_home: &Path, user_home: &Path) -> bool {
-    let default = user_home.join(".codex");
+    let default = user_home.join(".yano");
     default == codex_home || dunce::canonicalize(default).is_ok_and(|path| path == codex_home)
 }
 

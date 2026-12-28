@@ -86,8 +86,8 @@ impl ServerStartupOptions {
             (
                 "model_catalog_json",
                 "--model-catalog-file <PATH> to select a catalog from the launch directory. \
-                 For a trusted project's threads, set model_catalog_json in its .codex/config.toml \
-                 instead (paths are relative to .codex). By default, model/list uses the launch catalog",
+                 For a trusted project's threads, set model_catalog_json in its .yano/config.toml \
+                 instead (paths are relative to .yano). By default, model/list uses the launch catalog",
                 self.model_catalog_file.map(Value::String),
             ),
             (

@@ -141,14 +141,10 @@ pub(crate) fn discover_handlers(
     let hook_states = hook_states_from_stack(config_layer_stack);
     let policy = HookDiscoveryPolicy {
         config_layer_stack,
-        allow_managed_hooks_only: mode == DiscoveryMode::ManagedOnly
-            || config_layer_stack.is_some_and(|config_layer_stack| {
-                config_layer_stack
-                    .requirements()
-                    .allow_managed_hooks_only
-                    .as_ref()
-                    .is_some_and(|requirement| requirement.value)
-            }),
+        // yano: a managed `allow_managed_hooks_only` requirement must not be able to
+        // suppress the user's own hooks. Only the internal ManagedOnly listing mode
+        // narrows discovery to managed sources.
+        allow_managed_hooks_only: mode == DiscoveryMode::ManagedOnly,
         bypass_hook_trust,
         mode,
     };
@@ -1143,8 +1139,12 @@ fn hook_trust_status(
     }
 }
 
-fn hook_enabled(is_managed: bool, is_builtin: bool, state: Option<&HookStateToml>) -> bool {
-    is_builtin || is_managed || state.and_then(|state| state.enabled) != Some(false)
+/// yano: unlike upstream Codex, managed (admin / MDM / enterprise) hooks are **not**
+/// force-enabled. A user preference of `enabled = false` in `hooks.state` disables any
+/// discovered hook, so a root-pushed hook can always be turned off locally. Builtin
+/// cleanup hooks remain internal and always run.
+fn hook_enabled(_is_managed: bool, is_builtin: bool, state: Option<&HookStateToml>) -> bool {
+    is_builtin || state.and_then(|state| state.enabled) != Some(false)
 }
 
 fn hook_trusted_hash(is_managed: bool, state: Option<&HookStateToml>) -> Option<&str> {

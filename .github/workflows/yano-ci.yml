@@ -1,0 +1,86 @@
+name: yano-ci
+
+# Minimal fork CI for yano: builds an installable macOS (Apple Silicon) binary
+# and uploads it as an artifact. Tests/clippy/fmt are intentionally NOT gated
+# here; the goal of this workflow is to produce a package to install.
+
+on:
+  push:
+    branches:
+      - "yano/**"
+  workflow_dispatch:
+
+concurrency:
+  group: yano-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    name: Build macOS (aarch64) binary
+    runs-on: macos-14
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: codex-rs
+    env:
+      TARGET: aarch64-apple-darwin
+      # Faster to iterate than the repo's thin-LTO release profile; still a
+      # fully optimized binary good enough to install and run.
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+      CARGO_PROFILE_RELEASE_DEBUG: "false"
+      CARGO_PROFILE_RELEASE_STRIP: "symbols"
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Cache cargo registry, git deps and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            codex-rs/target
+          key: yano-macos-${{ hashFiles('codex-rs/Cargo.lock') }}
+          restore-keys: |
+            yano-macos-
+
+      - name: Install pinned Rust toolchain
+        working-directory: .
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc --version
+
+      - name: Fetch prebuilt rusty_v8 (skip building V8 from source)
+        uses: ./.github/actions/setup-rusty-v8
+        with:
+          target: aarch64-apple-darwin
+
+      - name: Build codex binary (release)
+        run: cargo build --release --bin codex
+
+      - name: Package as yano
+        run: |
+          set -euo pipefail
+          bin="target/release/codex"
+          test -x "$bin"
+          mkdir -p "${RUNNER_TEMP}/pkg"
+          cp "$bin" "${RUNNER_TEMP}/pkg/yano"
+          cd "${RUNNER_TEMP}/pkg"
+          tar -czf "yano-aarch64-apple-darwin.tar.gz" yano
+          shasum -a 256 "yano-aarch64-apple-darwin.tar.gz" | tee yano-aarch64-apple-darwin.tar.gz.sha256
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yano-macos-aarch64
+          path: |
+            ${{ runner.temp }}/pkg/yano-aarch64-apple-darwin.tar.gz
+            ${{ runner.temp }}/pkg/yano-aarch64-apple-darwin.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14

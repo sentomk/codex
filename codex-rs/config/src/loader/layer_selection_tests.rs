@@ -80,7 +80,7 @@ async fn ignore_project_config_skips_project_discovery() -> std::io::Result<()> 
         /*project_root_markers*/ None,
     )
     .await?;
-    let project_config_dir = workspace.join(".codex");
+    let project_config_dir = workspace.join(".yano");
     tokio::fs::create_dir_all(&project_config_dir).await?;
     tokio::fs::write(
         project_config_dir.join(CONFIG_TOML_FILE),

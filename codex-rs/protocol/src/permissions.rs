@@ -63,6 +63,7 @@ pub(crate) enum LegacySandboxPolicyProjection<'a> {
 const PROTECTED_METADATA_GIT_PATH_NAME: &str = ".git";
 const PROTECTED_METADATA_AGENTS_PATH_NAME: &str = ".agents";
 const PROTECTED_METADATA_CODEX_PATH_NAME: &str = ".codex";
+const PROTECTED_METADATA_YANO_PATH_NAME: &str = ".yano";
 const PROTECTED_METADATA_AWS_PATH_NAME: &str = ".aws";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,17 +71,19 @@ pub(crate) enum ProtectedMetadata {
     Git,
     Agents,
     Codex,
+    Yano,
     Aws,
 }
 
 impl ProtectedMetadata {
-    const ALL: [Self; 4] = [Self::Git, Self::Agents, Self::Codex, Self::Aws];
+    const ALL: [Self; 5] = [Self::Git, Self::Agents, Self::Codex, Self::Yano, Self::Aws];
 
     const fn as_str(self) -> &'static str {
         match self {
             Self::Git => PROTECTED_METADATA_GIT_PATH_NAME,
             Self::Agents => PROTECTED_METADATA_AGENTS_PATH_NAME,
             Self::Codex => PROTECTED_METADATA_CODEX_PATH_NAME,
+            Self::Yano => PROTECTED_METADATA_YANO_PATH_NAME,
             Self::Aws => PROTECTED_METADATA_AWS_PATH_NAME,
         }
     }
@@ -88,8 +91,14 @@ impl ProtectedMetadata {
 
 /// Top-level workspace metadata paths that stay protected under writable roots.
 pub const PROTECTED_METADATA_PATH_NAMES: &[&str] = &{
-    let [git, agents, codex, aws] = ProtectedMetadata::ALL;
-    [git.as_str(), agents.as_str(), codex.as_str(), aws.as_str()]
+    let [git, agents, codex, yano, aws] = ProtectedMetadata::ALL;
+    [
+        git.as_str(),
+        agents.as_str(),
+        codex.as_str(),
+        yano.as_str(),
+        aws.as_str(),
+    ]
 };
 
 /// Returns true when a path basename is one of the protected workspace metadata names.
@@ -1071,6 +1080,7 @@ impl FileSystemSandboxPolicy {
         append_default_read_only_project_root_subpath_if_no_explicit_rule(&mut entries, ".git");
         append_default_read_only_project_root_subpath_if_no_explicit_rule(&mut entries, ".agents");
         append_default_read_only_project_root_subpath_if_no_explicit_rule(&mut entries, ".codex");
+        append_default_read_only_project_root_subpath_if_no_explicit_rule(&mut entries, ".yano");
         append_default_read_only_project_root_subpath_if_no_explicit_rule(&mut entries, ".aws");
         Self::restricted(entries)
     }
@@ -2824,13 +2834,17 @@ pub(crate) fn default_read_only_subpaths_for_writable_root(
         subpaths.push(top_level_agents);
     }
 
-    // Keep top-level project metadata under .codex read-only to the agent by
+    // Keep top-level project metadata under .codex and .yano read-only to the agent by
     // default. For the workspace root itself, protect it even before the
     // directory exists so first-time creation still goes through the
     // protected-path approval flow.
     let top_level_codex = writable_root.join(PROTECTED_METADATA_CODEX_PATH_NAME);
     if protect_missing_dot_codex || top_level_codex.as_path().is_dir() {
         subpaths.push(top_level_codex);
+    }
+    let top_level_yano = writable_root.join(PROTECTED_METADATA_YANO_PATH_NAME);
+    if protect_missing_dot_codex || top_level_yano.as_path().is_dir() {
+        subpaths.push(top_level_yano);
     }
 
     // AWS profiles can select credential helpers that the application executes.
