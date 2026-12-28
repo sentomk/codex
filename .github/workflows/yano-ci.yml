@@ -38,6 +38,9 @@ jobs:
       CARGO_PROFILE_RELEASE_STRIP: "symbols"
       CARGO_INCREMENTAL: "0"
       CARGO_NET_RETRY: "5"
+      # Use the system git CLI for fetches: libgit2 drops the large rusty_v8 git
+      # submodule fetch with "SecureTransport error ... class=Net" on macOS.
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
       CARGO_TERM_COLOR: always
     steps:
       - uses: actions/checkout@v4
@@ -67,7 +70,19 @@ jobs:
           target: aarch64-apple-darwin
 
       - name: Build codex binary (release)
-        run: cargo build --release --bin codex
+        run: |
+          set -euo pipefail
+          # Dependency fetches (notably the large rusty_v8 git submodule) can
+          # drop mid-transfer; cargo resumes from its cache, so retry the build.
+          for attempt in 1 2 3; do
+            if cargo build --release --bin codex; then
+              exit 0
+            fi
+            echo "::warning::build attempt ${attempt} failed; retrying in 20s"
+            sleep 20
+          done
+          echo "::error::build failed after 3 attempts"
+          exit 1
 
       - name: Package as yano
         run: |
