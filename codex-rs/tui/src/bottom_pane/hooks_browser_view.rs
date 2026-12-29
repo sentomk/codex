@@ -190,9 +190,8 @@ impl HooksBrowserView {
         let Some(hook) = self.entry.hooks.get_mut(idx) else {
             return;
         };
-        if hook.is_managed {
-            return;
-        }
+        // yano: managed (admin-pushed) hooks are user-disableable too, so do not block
+        // the toggle here.
         if hook_needs_review(hook) {
             return;
         }
@@ -547,9 +546,7 @@ impl HooksBrowserView {
             }
             HooksBrowserPage::Handlers(event_name) => {
                 if let Some(hook) = self.selected_hook(event_name) {
-                    if hook.is_managed {
-                        spans.push("Managed (always on) · ".dim());
-                    } else if hook_needs_review(hook) {
+                    if hook_needs_review(hook) {
                         spans.extend(key_hint::plain(KeyCode::Char('t')).spans());
                         spans.push(" trust · ".dim());
                     } else {

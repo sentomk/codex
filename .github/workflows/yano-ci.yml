@@ -1,0 +1,106 @@
+name: yano-ci
+
+# Minimal fork CI for yano: builds an installable macOS (Apple Silicon) binary
+# and uploads it as an artifact. Tests/clippy/fmt are intentionally NOT gated
+# here; the goal of this workflow is to produce a package to install.
+
+on:
+  push:
+    branches:
+      - "yano/**"
+  workflow_dispatch:
+
+concurrency:
+  group: yano-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    name: Build macOS (aarch64) binary
+    runs-on: macos-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: codex-rs
+    env:
+      TARGET: aarch64-apple-darwin
+      # The repo's release profile (opt-level 3 + thin LTO) does not fit a cold
+      # free-runner build in 90 min. Trade runtime speed for compile time: a
+      # lightly optimized, un-LTO'd binary is fine for an installable tool, and
+      # once the first build lands the cached target makes reruns quick.
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "256"
+      CARGO_PROFILE_RELEASE_DEBUG: "false"
+      CARGO_PROFILE_RELEASE_STRIP: "symbols"
+      CARGO_INCREMENTAL: "0"
+      CARGO_NET_RETRY: "5"
+      # Use the system git CLI for fetches: libgit2 drops the large rusty_v8 git
+      # submodule fetch with "SecureTransport error ... class=Net" on macOS.
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Cache cargo registry, git deps and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            codex-rs/target
+          key: yano-macos-${{ hashFiles('codex-rs/Cargo.lock') }}
+          restore-keys: |
+            yano-macos-
+
+      - name: Install pinned Rust toolchain
+        working-directory: .
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          rustc --version
+
+      - name: Fetch prebuilt rusty_v8 (skip building V8 from source)
+        uses: ./.github/actions/setup-rusty-v8
+        with:
+          target: aarch64-apple-darwin
+
+      - name: Build codex binary (release)
+        run: |
+          set -euo pipefail
+          # Dependency fetches (notably the large rusty_v8 git submodule) can
+          # drop mid-transfer; cargo resumes from its cache, so retry the build.
+          for attempt in 1 2 3; do
+            if cargo build --release --bin codex; then
+              exit 0
+            fi
+            echo "::warning::build attempt ${attempt} failed; retrying in 20s"
+            sleep 20
+          done
+          echo "::error::build failed after 3 attempts"
+          exit 1
+
+      - name: Package codex binary
+        run: |
+          set -euo pipefail
+          bin="target/release/codex"
+          test -x "$bin"
+          mkdir -p "${RUNNER_TEMP}/pkg"
+          cp "$bin" "${RUNNER_TEMP}/pkg/codex"
+          cd "${RUNNER_TEMP}/pkg"
+          tar -czf "codex-aarch64-apple-darwin.tar.gz" codex
+          shasum -a 256 "codex-aarch64-apple-darwin.tar.gz" | tee codex-aarch64-apple-darwin.tar.gz.sha256
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: codex-yano-macos-aarch64
+          path: |
+            ${{ runner.temp }}/pkg/codex-aarch64-apple-darwin.tar.gz
+            ${{ runner.temp }}/pkg/codex-aarch64-apple-darwin.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
