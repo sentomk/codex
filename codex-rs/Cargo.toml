@@ -181,7 +181,11 @@ members = [
 resolver = "2"
 
 [workspace.package]
-version = "0.0.0"
+# yano reports a real, backend-recognized client version so the model catalog
+# endpoint returns the full account catalog (gpt-6.3-astra etc.) instead of the
+# "server default" fallback it serves to version 0.0.0. Keep this at or above the
+# official release you want parity with.
+version = "0.172.0"
 # Track the edition for all workspace crates in one place. Individual
 # crates can still override this value, but keeping it here means new
 # crates created with `cargo new -w ...` automatically inherit the 2024
